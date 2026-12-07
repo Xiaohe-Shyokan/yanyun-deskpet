@@ -1,0 +1,12 @@
+This package includes the Qt 6.8.3 libraries and the PySide6 and Shiboken6 6.8.3
+bindings from The Qt Company and other contributors under the GNU Lesser
+General Public License, version 3. See LGPL-3.0-only.txt and GPL-3.0-only.txt.
+
+The Qt and PySide runtime DLLs are separate from the application executable
+and can be replaced with ABI-compatible builds.
+
+Qt 6.8.3 source distributions
+https://download.qt.io/archive/qt/6.8/6.8.3/single/
+
+PySide6 and Shiboken6 6.8.3 source
+https://github.com/pyside/pyside-setup/tree/v6.8.3

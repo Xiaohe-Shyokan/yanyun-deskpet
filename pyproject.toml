@@ -14,6 +14,9 @@ dependencies = [
 ]
 license-files = ["LICENSES/PetGen-MIT.txt"]
 
+[project.optional-dependencies]
+windows-build = ["PyInstaller==6.22.3"]
+
 [project.scripts]
 yanyun-deskpet = "yanyun_deskpet.__main__:main"
 
