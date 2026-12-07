@@ -1,0 +1,19 @@
+{
+  "id": "placeholder-lantern",
+  "displayName": "燕云桌宠",
+  "description": "用于验证桌面运行的原创灯笼占位素材。",
+  "spritesheetPath": "sprite.png",
+  "frame": {
+    "width": 144,
+    "height": 144,
+    "columns": 4,
+    "rows": 1
+  },
+  "animations": {
+    "idle": {
+      "frames": [0, 1, 2, 1, 0, 0, 0, 3],
+      "fps": 5,
+      "loop": true
+    }
+  }
+}
