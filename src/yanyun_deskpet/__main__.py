@@ -7,7 +7,7 @@ from .packages.petgen_manifest import FrameAtlas, ManifestError, load_manifest
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="yanyun-deskpet", description="启动燕云桌宠占位版。",
+        prog="yanyun-deskpet", description="启动燕云桌宠。",
     )
     parser.parse_args(argv)
 

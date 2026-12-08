@@ -7,6 +7,8 @@ from datetime import date
 import json
 import math
 
+from ..packages.character_import import valid_character_id
+
 MODES = {"idle": "待机", "study": "学习", "work": "工作"}
 POSES = {"breathing": "呼吸", "looking": "张望", "stretching": "伸懒腰"}
 OUTFITS = {"daily": ("日常装", 0), "school": ("门派装", 78), "festival": ("节日装", -18)}
@@ -36,11 +38,14 @@ class Preferences:
     keyboard_enabled: bool = False
     scale: float = 1.0
     position: tuple[int, int] | None = None
+    work_idle_seconds: int = 15
+    character_id: str | None = None
 
     @classmethod
     def read(cls, stored: dict) -> Preferences:
         scale = stored.get("scale")
         position = stored.get("position")
+        character_id = stored.get("character_id")
         if not (isinstance(position, list) and len(position) == 2
                 and all(type(point) is int and -100_000 <= point <= 100_000 for point in position)):
             position = None
@@ -54,6 +59,8 @@ class Preferences:
             keyboard_enabled=stored.get("keyboard_enabled") is True,
             scale=float(scale) if valid_number(scale) and 0.5 <= scale <= 3.0 else 1.0,
             position=tuple(position) if position is not None else None,
+            work_idle_seconds=bounded_int(stored.get("work_idle_seconds"), 0, 600, 15),
+            character_id=character_id if valid_character_id(character_id) else None,
         )
 
 
