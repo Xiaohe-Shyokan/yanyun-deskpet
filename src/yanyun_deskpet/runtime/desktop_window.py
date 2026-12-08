@@ -6,12 +6,13 @@ from collections import OrderedDict
 from time import monotonic
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBitmap, QColor, QCursor, QIcon, QImage, QPainter, QPixmap, QRegion
+from PySide6.QtGui import QBitmap, QCursor, QIcon, QImage, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
 
+from ..packages.character_import import KEY_CLIPS
 from ..packages.petgen_manifest import FrameAtlas, PetManifest
-from .animation import AnimationScheduler, active_scene, work_idle_due
-from .scene import PROPS, draw_prop, tint_frame
+from .animation import AnimationScheduler, active_scene, motion_fallbacks, press_clip, work_idle_due
+from .scene import BOOK_TURN_SECONDS, PROPS, draw_prop, tint_frame
 from .session import OUTFITS, Preferences
 
 CORNER_MARGIN = 24
@@ -59,8 +60,9 @@ class PetWindow(QWidget):
         self._last_work_input = self._scene_started
         self._next_page_at = self._scene_started + self._reading_seconds
         self._typing_until = 0.0
-        self._hand = -1
+        self._hand = 1
         self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._advance_animation)
         self._hover_timer = QTimer(self)
         self._hover_timer.setInterval(40)
@@ -95,7 +97,8 @@ class PetWindow(QWidget):
         corner = self.frameGeometry().bottomRight()
         self._atlas = atlas
         self._builtin = builtin
-        self._scheduler = AnimationScheduler(manifest.animations)
+        animations, self._fallback_frames = motion_fallbacks(manifest.animations, atlas, manifest.frame.frame_count)
+        self._scheduler = AnimationScheduler(animations)
         self._frame_size = QSize(manifest.frame.width, manifest.frame.height)
         self._hue = OUTFITS[self._preferences.outfit][1] if builtin else 0
         self._scene = ""
@@ -105,6 +108,9 @@ class PetWindow(QWidget):
         if self._positioned:
             self._place_at_corner(corner)
         self.setWindowIcon(QIcon(self._cached_frame(self._scheduler.current_index())[0]))
+
+    def has_animation(self, name: str) -> bool:
+        return self._scheduler.has_clip(name)
 
     def apply_preferences(self) -> None:
         now = monotonic()
@@ -139,14 +145,15 @@ class PetWindow(QWidget):
         self._update_scene(now)
         self._hand *= -1
         self._typing_until = now + 0.16
-        if self._scheduler.has_clip("key_press") and self._scheduler.name != "key_press":
-            self._play_clip("key_press")
+        clip = press_clip(self._scheduler, self._hand)
+        if clip is not None and self._scheduler.name != clip:
+            self._play_clip(clip)
         self.update()
 
     def clear_key_feedback(self) -> None:
         self._typing_until = 0.0
         if self._scene == "work":
-            if self._scheduler.name == "key_press":
+            if self._scheduler.name in KEY_CLIPS:
                 self._play_clip("typing_ready")
             self.update()
 
@@ -182,7 +189,11 @@ class PetWindow(QWidget):
             self._last_work_input = now
         idle = work_idle_due(now, self._last_work_input, prefs.work_idle_seconds, prefs.keyboard_enabled)
         scene = active_scene(prefs.mode, dragging=self._dragging, resting=self._resting, idle_after_work=idle)
-        animation = prefs.pose if scene == "idle" and self._builtin else SCENE_CLIPS.get(scene, scene)
+        animation = SCENE_CLIPS.get(scene, scene)
+        preferred = {"idle": prefs.pose if self._builtin else prefs.character_pose,
+                     "dragging": prefs.drag_pose}.get(scene)
+        if preferred is not None and self._scheduler.has_clip(preferred):
+            animation = preferred
         if scene != self._scene or animation != self._animation:
             self._scene, self._animation = scene, animation
             self._scene_started = now
@@ -235,7 +246,8 @@ class PetWindow(QWidget):
         if cached is not None:
             self._cache.move_to_end(index)
             return cached
-        frame = tint_frame(self._atlas.crop(index), self._hue)
+        source = self._fallback_frames.get(index)
+        frame = tint_frame(self._atlas.crop(index) if source is None else source, self._hue)
         pixels = frame.tobytes()
         rgba = QImage(pixels, frame.width, frame.height, frame.width * 4, QImage.Format.Format_RGBA8888)
         scaled = rgba.scaled(self._sprite.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
@@ -247,7 +259,8 @@ class PetWindow(QWidget):
         return asset
 
     def _prop_bounds(self) -> QRectF | None:
-        if not self._builtin and self._scheduler.has_clip(SCENE_CLIPS.get(self._scene, self._scene)):
+        if not self._builtin and (self._scene == "work"
+                                  or self._scheduler.has_clip(SCENE_CLIPS.get(self._scene, self._scene))):
             return None
         return PROPS.get(self._scene)
 
@@ -356,26 +369,12 @@ class PetWindow(QWidget):
             painter.drawPixmap(self._sprite.topLeft(), picture)
             if has_prop and self._scene in ("study", "work"):
                 self._draw_prop(painter)
-            elif self._scene == "work" and monotonic() < self._typing_until:
-                self._draw_key_glow(painter)
-
-    def _draw_key_glow(self, painter: QPainter) -> None:
-        painter.save()
-        painter.setClipRegion(self._body)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(255, 203, 113, 165))
-        width = self._sprite.width()
-        y = self._sprite.top() + self._sprite.height() * 0.85
-        x = self._sprite.center().x() + self._hand * width * 0.075
-        for offset in (-0.055, 0, 0.055):
-            painter.drawRoundedRect(QRectF(x + width * offset, y, width * 0.034, width * 0.017), 2, 2)
-        painter.restore()
 
     def _draw_prop(self, painter: QPainter) -> None:
         now = monotonic()
         elapsed = now - self._scene_started
         cycle = elapsed % self._reading_seconds
-        turn = cycle / 0.65 if elapsed >= self._reading_seconds and cycle < 0.65 else 0.0
+        turn = cycle / BOOK_TURN_SECONDS if elapsed >= self._reading_seconds and cycle < BOOK_TURN_SECONDS else 0.0
         hand = self._hand if now < self._typing_until else 0
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

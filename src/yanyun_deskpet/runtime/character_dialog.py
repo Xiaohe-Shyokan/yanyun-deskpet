@@ -10,7 +10,7 @@ from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QVBoxLayout)
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from ..packages.character_import import (ACTION_LABELS, IMAGE_EXTENSIONS, CharacterImportError, PreparedCharacter,
                                          find_character_sources, generation_instruction, prepare_character)
@@ -46,7 +46,8 @@ class CharacterDialog(QDialog):
         shortcuts.addStretch()
         layout.addLayout(shortcuts)
 
-        form = QFormLayout()
+        fields = QWidget()
+        form = QFormLayout(fields)
         self._name = QLineEdit()
         self._name.setMaxLength(48)
         self._name.setPlaceholderText("留空使用立绘文件名")
@@ -65,9 +66,14 @@ class CharacterDialog(QDialog):
             row.addWidget(path, 1)
             row.addWidget(browse)
             form.addRow(name, row)
-        layout.addLayout(form)
+        field_area = QScrollArea()
+        field_area.setWidgetResizable(True)
+        field_area.setMinimumHeight(202)
+        field_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        field_area.setWidget(fields)
+        layout.addWidget(field_area, 1)
 
-        checks = QLabel("PNG 透明背景优先，也支持连续纯色底、GIF、WebP 和 JPEG。翻页需搭配阅读素材，打字动作需搭配工作坐姿。")
+        checks = QLabel("翻页需搭配阅读素材，连续至少 1 秒且至少 8 帧。左／右手按键需搭配工作坐姿。")
         checks.setWordWrap(True)
         layout.addWidget(checks)
 
@@ -83,6 +89,8 @@ class CharacterDialog(QDialog):
         self._preview_action.setEnabled(False)
         self._preview_action.currentIndexChanged.connect(self._reset_preview)
         controls.addWidget(self._preview_action)
+        self._timing = QLabel()
+        controls.addWidget(self._timing)
         self._message = QLabel("选择素材后点击「检查并预览」。")
         self._message.setTextFormat(Qt.TextFormat.PlainText)
         self._message.setWordWrap(True)
@@ -143,6 +151,7 @@ class CharacterDialog(QDialog):
         self._preview_action.setEnabled(False)
         self._picture.clear()
         self._picture.setText("素材预览")
+        self._timing.clear()
         self._message.setText("素材已修改，请重新检查并预览。")
 
     def _prepare(self) -> None:
@@ -175,6 +184,14 @@ class CharacterDialog(QDialog):
     def _reset_preview(self) -> None:
         self._timer.stop()
         self._preview_index = 0
+        action = self._preview_action.currentData()
+        if self._prepared is not None and action in self._prepared.animations:
+            clip = self._prepared.animations[action]
+            frame_count = len(clip.frames)
+            timing = f"{frame_count} 帧"
+            if frame_count > 1:
+                timing += f" · {sum(clip.frame_durations_ms) / 1000:.2f} 秒"
+            self._timing.setText(timing)
         self._render_preview()
 
     def _advance_preview(self) -> None:

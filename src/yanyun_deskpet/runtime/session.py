@@ -7,7 +7,7 @@ from datetime import date
 import json
 import math
 
-from ..packages.character_import import valid_character_id
+from ..packages.character_import import DRAG_CHOICES, IDLE_CHOICES, valid_character_id
 
 MODES = {"idle": "待机", "study": "学习", "work": "工作"}
 POSES = {"breathing": "呼吸", "looking": "张望", "stretching": "伸懒腰"}
@@ -40,6 +40,8 @@ class Preferences:
     position: tuple[int, int] | None = None
     work_idle_seconds: int = 15
     character_id: str | None = None
+    character_pose: str = "idle"
+    drag_pose: str = "dragging"
 
     @classmethod
     def read(cls, stored: dict) -> Preferences:
@@ -61,6 +63,8 @@ class Preferences:
             position=tuple(position) if position is not None else None,
             work_idle_seconds=bounded_int(stored.get("work_idle_seconds"), 0, 600, 15),
             character_id=character_id if valid_character_id(character_id) else None,
+            character_pose=valid_choice(stored.get("character_pose"), IDLE_CHOICES, "idle"),
+            drag_pose=valid_choice(stored.get("drag_pose"), DRAG_CHOICES, "dragging"),
         )
 
 

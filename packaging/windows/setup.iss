@@ -38,6 +38,7 @@ Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "qt-licenses\*"; DestDir: "{app}\_internal\LICENSES\Qt"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\角色生成指南.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\examples\motion-reference\*"; DestDir: "{app}\examples\motion-reference"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
