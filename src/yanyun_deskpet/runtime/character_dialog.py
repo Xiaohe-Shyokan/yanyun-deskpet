@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QVBoxLayout)
 
 from ..packages.character_import import (ACTION_LABELS, IMAGE_EXTENSIONS, CharacterImportError, PreparedCharacter,
-                                         doubao_instruction, find_character_sources, prepare_character)
+                                         find_character_sources, generation_instruction, prepare_character)
 
 
 class CharacterDialog(QDialog):
@@ -33,11 +33,11 @@ class CharacterDialog(QDialog):
         self.finished.connect(lambda _result: self._timer.stop())
 
         layout = QVBoxLayout(self)
-        guide = QLabel("把一句话发给豆包工作，让它按安装目录的指南帮你选画风、备图。生成后可一次导入整个素材文件夹。")
+        guide = QLabel("把指令发给你常用的 AI 助手，按指南选画风、备图。生成后可一次导入整个素材文件夹。")
         guide.setWordWrap(True)
         layout.addWidget(guide)
         shortcuts = QHBoxLayout()
-        copy = QPushButton("复制豆包工作指令")
+        copy = QPushButton("复制 AI 助手指令")
         copy.clicked.connect(self._copy_instruction)
         shortcuts.addWidget(copy)
         folder = QPushButton("选择素材文件夹…")
@@ -103,8 +103,8 @@ class CharacterDialog(QDialog):
 
     def _copy_instruction(self) -> None:
         installation = Path(sys.executable).parent if getattr(sys, "frozen", False) else None
-        QApplication.clipboard().setText(doubao_instruction(installation))
-        self._message.setText("已复制。请在豆包工作的「本地电脑」任务中粘贴发送。")
+        QApplication.clipboard().setText(generation_instruction(installation))
+        self._message.setText("已复制。请发送给能读取生成指南的 AI 助手。")
 
     def _browse_folder(self) -> None:
         selected = QFileDialog.getExistingDirectory(self, "选择生成素材所在的文件夹")

@@ -43,11 +43,11 @@ class CharacterImportError(ValueError):
     """A chosen file or prepared character could not be imported."""
 
 
-def doubao_instruction(installation: Path | None = None) -> str:
-    guide = f"燕云桌宠安装目录里的《{GENERATION_GUIDE}》"
+def generation_instruction(installation: Path | None = None) -> str:
+    guide = f"燕云桌宠安装目录或消息附件中的《{GENERATION_GUIDE}》"
     if installation is not None:
         guide = f"《{installation / GENERATION_GUIDE}》"
-    return f"请读取{guide}，按指南先提醒我选择画风，再给我参考图清单、动作素材、生图提示词和导入文件名。"
+    return f"请读取{guide}，先提醒我选择画风，再按指南列出需要的参考图、动作素材、分项生图提示词和导入文件名。"
 
 
 def find_character_sources(directory: Path) -> dict[str, Path]:

@@ -9,8 +9,8 @@ from unittest.mock import Mock
 from PIL import Image, ImageDraw
 
 from yanyun_deskpet.packages.character_import import (ACTION_LABELS, GENERATION_GUIDE, CharacterImportError,
-                                                     CharacterLibrary, doubao_instruction, find_character_sources,
-                                                     prepare_character)
+                                                     CharacterLibrary, find_character_sources,
+                                                     generation_instruction, prepare_character)
 from yanyun_deskpet.runtime.animation import AnimationScheduler, active_scene, work_idle_due
 from yanyun_deskpet.runtime.desktop_window import PetWindow
 from yanyun_deskpet.runtime.scene import PROPS
@@ -138,9 +138,9 @@ class GenerationGuideTests(unittest.TestCase):
         repository = Path(__file__).resolve().parents[1]
         readme = (repository / "README.md").read_text(encoding="utf-8")
         guide = (repository / GENERATION_GUIDE).read_text(encoding="utf-8")
-        self.assertIn(f"> {doubao_instruction()}", readme.splitlines())
+        self.assertIn(f"> {generation_instruction()}", readme.splitlines())
         selected_path = Path("D:/我的应用/燕云桌宠")
-        self.assertIn(str(selected_path / GENERATION_GUIDE), doubao_instruction(selected_path))
+        self.assertIn(str(selected_path / GENERATION_GUIDE), generation_instruction(selected_path))
         documented_actions = {Path(row.split("`")[1]).stem for row in guide.splitlines() if row.startswith("| `")}
         self.assertEqual(documented_actions, set(ACTION_LABELS))
 
