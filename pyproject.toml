@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yanyun-deskpet"
+version = "0.1.0"
+description = "燕云桌宠 Windows 运行器原型"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "Pillow==13.0.0",
+    "PySide6-Essentials==6.8.3",
+]
+license-files = ["LICENSES/PetGen-MIT.txt"]
+
+[project.optional-dependencies]
+windows-build = ["PyInstaller==6.22.3"]
+
+[project.scripts]
+yanyun-deskpet = "yanyun_deskpet.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+yanyun_deskpet = ["assets/placeholder/*.json", "assets/placeholder/*.png"]

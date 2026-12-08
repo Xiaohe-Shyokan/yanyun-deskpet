@@ -1,0 +1,44 @@
+﻿#define AppName "燕云桌宠"
+#define AppExe "YanyunDeskpet.exe"
+
+[Setup]
+AppId=XiaoheShyokan.YanyunDeskpet
+AppName={#AppName}
+AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}
+VersionInfoDescription={#AppName}安装程序
+AppPublisher={#AppName}项目
+DefaultDirName={localappdata}\Programs\YanyunDeskpet
+DefaultGroupName={#AppName}
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableWelcomePage=no
+UsePreviousAppDir=no
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.17763
+WizardStyle=modern
+SetupIconFile={#AppIcon}
+OutputBaseFilename=YanyunDeskpet-Setup-x64-{#AppVersion}
+Compression=lzma2/ultra64
+SolidCompression=yes
+UninstallDisplayIcon={app}\{#AppExe}
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "zhcn"; MessagesFile: "ChineseSimplified.isl"
+
+[Messages]
+zhcn.WelcomeLabel2=系统检查已通过。安装程序会将桌宠和全部运行组件放在当前用户的同一目录。%n%n单击“下一步”继续。
+
+[Files]
+Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+Source: "qt-licenses\*"; DestDir: "{app}\_internal\LICENSES\Qt"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "启动燕云桌宠"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
