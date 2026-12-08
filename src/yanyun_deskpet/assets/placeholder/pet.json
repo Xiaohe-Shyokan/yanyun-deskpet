@@ -14,6 +14,26 @@
       "frames": [0, 1, 2, 1, 0, 0, 0, 3],
       "fps": 5,
       "loop": true
+    },
+    "looking": {
+      "frames": [0, 0, 0, 3, 0, 1, 0, 3],
+      "fps": 4,
+      "loop": true
+    },
+    "stretching": {
+      "frames": [0, 0, 1, 2, 2, 1, 0, 0],
+      "fps": 5,
+      "loop": true
+    },
+    "rest": {
+      "frames": [3],
+      "fps": 1,
+      "loop": true
+    },
+    "dragging": {
+      "frames": [2],
+      "fps": 1,
+      "loop": true
     }
   }
 }

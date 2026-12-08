@@ -5,16 +5,18 @@
 ## 在 Windows 上安装
 
 1. 双击 `YanyunDeskpet-Setup-x64-<版本>.exe`。安装器会检查电脑能否运行 x64 应用，并要求 Windows 10 1809 或更新版本。
-2. 按中文提示选择“下一步”和“安装”。桌宠、Python、Qt 和图像库会一起装到 `%LOCALAPPDATA%\Programs\YanyunDeskpet`。整个安装及启动过程可离线完成，使用当前用户权限。
+2. 点“下一步”，接受默认目录 `%LOCALAPPDATA%\Programs\YanyunDeskpet`，或在目录选择页点“浏览”自选位置。升级时向导会预填已有的安装目录。点“安装”会将桌宠和 Python、Qt、图像库等运行组件一起装到选定目录。安装与启动可离线完成，使用当前用户权限。
 3. 点“完成”即可启动。之后可从开始菜单打开“燕云桌宠”，也可在 Windows 设置的“应用”里卸载。
 
-安装向导使用上述默认路径。需要自选目录时，可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.1.0.exe '/DIR=D:\Apps\YanyunDeskpet'`，把版本号和目录替换成实际值。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
+也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.2.0.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
 
-当前版本使用原创占位灯笼。灯笼会出现在主屏幕右下角，窗口透明并常驻顶层，空白处可以点到后方应用。
+首次启动会在主屏幕右下角显示原创灯笼。窗口透明并常驻顶层，空白处可以点到后方应用。
 
+- 鼠标移到灯笼上，状态条右侧会出现“⋯ 菜单”。移动到按钮并点击可打开快捷菜单。菜单收起、鼠标离开后，状态条显示今日按键数，番茄钟运行时改为显示专注或休息倒计时。
+- “陪伴模式”可切换待机、学习和工作。“更换外观”提供三套灯笼样例。工作模式会随按键播放通用打字反馈，学习模式会按设置的间隔翻页。换装保留模式、计时和计数。
+- 从快捷菜单选择“设置…”打开独立窗口，可调整翻页和番茄钟时长。选择“开启按键统计”后开始计数和打字反馈。设置窗口可查看今日、本次和历史累计次数，统计只保存本机的汇总。
 - 按住角色拖动，把光标放在角色上滚动可缩放。
-- 在系统托盘菜单取消或勾选“显示桌宠”。托盘图标可能位于任务栏的隐藏图标区。
-- 从托盘或角色右键菜单选择“退出”。
+- 从快捷菜单或右键系统托盘图标选择显示、隐藏或退出。托盘图标可能在任务栏的隐藏图标区内。
 
 ## 开发者构建
 
@@ -33,6 +35,8 @@ py -3.13 -m venv .venv
 ```powershell
 .\.venv\Scripts\python.exe -m yanyun_deskpet
 ```
+
+无界面测试可用 `.\.venv\Scripts\python.exe -m unittest discover -s tests`，覆盖菜单状态和统计规则。
 
 ## 运行底座
 
