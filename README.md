@@ -8,6 +8,8 @@
 2. 按中文提示选择“下一步”和“安装”。桌宠、Python、Qt 和图像库会一起装到 `%LOCALAPPDATA%\Programs\YanyunDeskpet`。整个安装及启动过程可离线完成，使用当前用户权限。
 3. 点“完成”即可启动。之后可从开始菜单打开“燕云桌宠”，也可在 Windows 设置的“应用”里卸载。
 
+安装向导使用上述默认路径。需要自选目录时，可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.1.0.exe '/DIR=D:\Apps\YanyunDeskpet'`，把版本号和目录替换成实际值。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
+
 当前版本使用原创占位灯笼。灯笼会出现在主屏幕右下角，窗口透明并常驻顶层，空白处可以点到后方应用。
 
 - 按住角色拖动，把光标放在角色上滚动可缩放。
@@ -46,6 +48,7 @@ py -3.13 -m venv .venv
 ## 文档
 
 - [需求书（V0.3）](docs/PRD.md)：完整产品目标、首版范围（P0）、动作与计数规范、开发阶段（A–D）、验收标准（AC-01～AC-26）及开发前待确认事项（Q-01～Q-09）。
+- 悬停菜单、状态条切换和独立设置窗口的设计见[桌宠快捷菜单交互](docs/PRD.md#91-桌宠快捷菜单交互)。
 
 ## 推进节奏
 
