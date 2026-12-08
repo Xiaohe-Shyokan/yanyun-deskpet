@@ -10,10 +10,10 @@ VersionInfoDescription={#AppName}安装程序
 AppPublisher={#AppName}项目
 DefaultDirName={localappdata}\Programs\YanyunDeskpet
 DefaultGroupName={#AppName}
-DisableDirPage=yes
+DisableDirPage=no
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
-UsePreviousAppDir=no
+UsePreviousAppDir=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -31,7 +31,7 @@ RestartApplications=no
 Name: "zhcn"; MessagesFile: "ChineseSimplified.isl"
 
 [Messages]
-zhcn.WelcomeLabel2=系统检查已通过。安装程序会将桌宠和全部运行组件放在当前用户的同一目录。%n%n单击“下一步”继续。
+zhcn.WelcomeLabel2=系统检查已通过。下一步可选择安装目录，桌宠和全部运行组件会装在一起。%n%n单击“下一步”继续。
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
