@@ -32,6 +32,7 @@ class AnimationSpec:
     fps: float
     loop: bool
     fallback: str
+    frame_durations_ms: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,14 @@ def _load_animations(raw: object, frame: FrameSpec) -> dict[str, AnimationSpec]:
         fallback = definition.get("fallback", "idle")
         if not isinstance(loop, bool) or not isinstance(fallback, str):
             raise ManifestError(f"animation {name!r} has an invalid loop or fallback")
-        animations[name] = AnimationSpec(tuple(indices), fps, loop, fallback)
+        durations = definition.get("frameDurationsMs")
+        if durations is not None and (
+            not isinstance(durations, list) or len(durations) != len(indices)
+            or any(type(ms) is not int or not 1 <= ms <= 60_000 for ms in durations)
+        ):
+            raise ManifestError(f"animation {name!r} has invalid frame durations")
+        timings = tuple(durations) if durations is not None else None
+        animations[name] = AnimationSpec(tuple(indices), fps, loop, fallback, timings)
     return animations
 
 

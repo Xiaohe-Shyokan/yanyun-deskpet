@@ -5,9 +5,11 @@ from time import time
 
 from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
 from PySide6.QtGui import QActionGroup
-from PySide6.QtWidgets import QApplication, QDialog, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox, QSystemTrayIcon
 
+from ..packages.character_import import CharacterImportError, CharacterLibrary, PreparedCharacter
 from ..packages.petgen_manifest import FrameAtlas, PetManifest
+from .character_dialog import CharacterDialog
 from .desktop_window import PetWindow
 from .session import MODES, OUTFITS, POSES, Session, status_text
 from .settings_dialog import SettingsDialog
@@ -15,14 +17,22 @@ from .windows_input import WindowsKeyboard
 
 
 class DeskPet:
-    def __init__(self, app: QApplication, manifest: PetManifest, atlas: FrameAtlas) -> None:
+    def __init__(self, app: QApplication, manifest: PetManifest, atlas: FrameAtlas, library: CharacterLibrary) -> None:
         self.app = app
         self.store = QSettings()
         self.stored_state = self.store.value("session", "", type=str)
         self.state = Session.load(self.stored_state, date.today(), time())
         self.preferences = self.state.preferences
-        self.window = PetWindow(manifest, atlas, self.preferences)
+        self.library = library
+        self.builtin_character = manifest, atlas
+        if self.preferences.character_id is not None:
+            try:
+                manifest, atlas = self.library.load(self.preferences.character_id)
+            except CharacterImportError:
+                self.preferences.character_id = None
+        self.window = PetWindow(manifest, atlas, self.preferences, builtin=self.preferences.character_id is None)
         self.dialog: SettingsDialog | None = None
+        self.character_dialog: CharacterDialog | None = None
         self.keyboard: WindowsKeyboard | None = None
         self.tray: QSystemTrayIcon | None = None
         self.show_action = None
@@ -45,8 +55,12 @@ class DeskPet:
             QMenu::item:disabled { color: #7e6f66; }
         """)
         self._add_choices("陪伴模式", MODES, "mode")
-        self._add_choices("更换外观", {key: label for key, (label, _) in OUTFITS.items()}, "outfit")
-        self._add_choices("待机姿态", POSES, "pose")
+        self.outfit_menu = self._add_choices("更换外观", {key: label for key, (label, _) in OUTFITS.items()}, "outfit")
+        self.pose_menu = self._add_choices("待机姿态", POSES, "pose")
+        self.character_menu = self.menu.addMenu("切换角色")
+        self.character_menu.aboutToShow.connect(self._list_characters)
+        self.menu.addAction("角色素材导入…", self._open_character_dialog)
+        self._sync_character_actions()
         self.menu.addSeparator()
         self.timer_action = self.menu.addAction("开始番茄钟", self._toggle_timer)
         self.keys_action = self.menu.addAction("开启按键统计", self._toggle_keyboard)
@@ -80,7 +94,7 @@ class DeskPet:
         self._update_display()
         self._sync_keyboard()
 
-    def _add_choices(self, title: str, choices: dict[str, str], field: str) -> None:
+    def _add_choices(self, title: str, choices: dict[str, str], field: str) -> QMenu:
         submenu = self.menu.addMenu(title)
         group = QActionGroup(submenu)
         group.setExclusive(True)
@@ -92,6 +106,7 @@ class DeskPet:
             group.addAction(action)
             action.setChecked(value == selected)
         group.triggered.connect(lambda action: self._choose(field, action.data()))
+        return submenu
 
     def _choose(self, field: str, value: str) -> None:
         setattr(self.preferences, field, value)
@@ -104,6 +119,57 @@ class DeskPet:
             return
         self.window.set_menu_open(True)
         self.menu.popup(self.window.menu_position(self.menu.sizeHint()))
+
+    def _list_characters(self) -> None:
+        self.character_menu.clear()
+        entries = [(None, "内置灯笼"), *self.library.entries()]
+        for identifier, name in entries:
+            action = self.character_menu.addAction(name.replace("&", "&&"))
+            action.setCheckable(True)
+            action.setChecked(identifier == self.preferences.character_id)
+            action.triggered.connect(lambda _checked=False, key=identifier: self._choose_character(key))
+
+    def _choose_character(self, identifier: str | None) -> None:
+        try:
+            self._activate_character(identifier)
+        except CharacterImportError as error:
+            QMessageBox.warning(self.window, "无法切换角色", str(error))
+
+    def _activate_character(self, identifier: str | None) -> None:
+        if identifier != self.preferences.character_id:
+            if identifier is None:
+                manifest, atlas = self.builtin_character
+            else:
+                manifest, atlas = self.library.load(identifier)
+            self.window.set_character(manifest, atlas, builtin=identifier is None)
+            self.preferences.character_id = identifier
+            self._sync_character_actions()
+            if self.tray is not None:
+                self.tray.setIcon(self.window.windowIcon())
+        self.window.show()
+        self.save()
+
+    def _sync_character_actions(self) -> None:
+        builtin = self.preferences.character_id is None
+        self.outfit_menu.setEnabled(builtin)
+        self.pose_menu.setEnabled(builtin)
+
+    def _open_character_dialog(self) -> None:
+        if self.character_dialog is None:
+            self.character_dialog = CharacterDialog(self.window, self._publish_character)
+            self.character_dialog.finished.connect(self._close_character_dialog)
+        self.character_dialog.show()
+        self.character_dialog.raise_()
+        self.character_dialog.activateWindow()
+
+    def _publish_character(self, prepared: PreparedCharacter) -> None:
+        self._activate_character(self.library.publish(prepared))
+
+    def _close_character_dialog(self, _result: int) -> None:
+        dialog = self.character_dialog
+        self.character_dialog = None
+        if dialog is not None:
+            dialog.deleteLater()
 
     def _open_settings(self) -> None:
         if self.dialog is None:
@@ -182,6 +248,7 @@ class DeskPet:
         if phase is None and self.state.timer.rest_until:
             self.state.timer.stop()
         self.window.set_status(status_text(counts, timing))
+        self.window.update_motion()
         if self.dialog is not None and self.dialog.isVisible():
             self.dialog.set_counts(counts)
 
@@ -215,7 +282,7 @@ def run(manifest: PetManifest, atlas: FrameAtlas) -> int:
     if not lock.tryLock(0):
         return 0
     try:
-        pet = DeskPet(app, manifest, atlas)
+        pet = DeskPet(app, manifest, atlas, CharacterLibrary(state_dir / "characters"))
         pet.window.show()
         try:
             return app.exec()

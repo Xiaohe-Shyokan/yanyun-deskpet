@@ -32,5 +32,28 @@ class AnimationScheduler:
         return self._animations[self._current].frames[self._pointer]
 
     @property
-    def current_fps(self) -> float:
-        return self._animations[self._current].fps
+    def name(self) -> str:
+        return self._current
+
+    def has_clip(self, name: str) -> bool:
+        return name in self._animations
+
+    @property
+    def interval_ms(self) -> int:
+        spec = self._animations[self._current]
+        timings = spec.frame_durations_ms
+        return timings[self._pointer] if timings else frame_interval_ms(spec.fps)
+
+
+def active_scene(mode: str, *, dragging: bool, resting: bool, idle_after_work: bool) -> str:
+    if dragging:
+        return "dragging"
+    if resting:
+        return "rest"
+    if mode == "work" and idle_after_work:
+        return "idle"
+    return mode
+
+
+def work_idle_due(now: float, last_input: float, seconds: int, monitoring: bool) -> bool:
+    return monitoring and seconds > 0 and now >= last_input + seconds

@@ -16,6 +16,8 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(330)
 
         self.reading = self._duration(5, 600, preferences.reading_seconds, " 秒")
+        self.work_idle = self._duration(0, 600, preferences.work_idle_seconds, " 秒")
+        self.work_idle.setSpecialValueText("关闭自动待机")
         self.focus = self._duration(1, 120, preferences.focus_minutes, " 分钟")
         self.rest = self._duration(1, 60, preferences.rest_minutes, " 分钟")
         self.keyboard = QCheckBox("启用按键统计与打字反馈")
@@ -34,6 +36,7 @@ class SettingsDialog(QDialog):
 
         form = QFormLayout(self)
         form.addRow("阅读翻页间隔", self.reading)
+        form.addRow("工作无输入后进入待机", self.work_idle)
         form.addRow("番茄钟专注时长", self.focus)
         form.addRow("番茄钟休息时长", self.rest)
         form.addRow(self.keyboard)
@@ -56,6 +59,7 @@ class SettingsDialog(QDialog):
 
     def apply_to(self, preferences: Preferences) -> None:
         preferences.reading_seconds = self.reading.value()
+        preferences.work_idle_seconds = self.work_idle.value()
         preferences.focus_minutes = self.focus.value()
         preferences.rest_minutes = self.rest.value()
         preferences.keyboard_enabled = self.keyboard.isChecked()

@@ -36,9 +36,12 @@ zhcn.WelcomeLabel2=系统检查已通过。下一步可选择安装目录，桌�
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 Source: "qt-licenses\*"; DestDir: "{app}\_internal\LICENSES\Qt"; Flags: ignoreversion
+Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\角色生成指南.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
+Name: "{autoprograms}\{#AppName}使用说明"; Filename: "{sys}\notepad.exe"; Parameters: """{app}\README.md"""; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "启动燕云桌宠"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
