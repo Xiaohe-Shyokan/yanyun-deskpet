@@ -8,7 +8,9 @@ from unittest.mock import Mock
 
 from PIL import Image, ImageDraw
 
-from yanyun_deskpet.packages.character_import import CharacterImportError, CharacterLibrary, prepare_character
+from yanyun_deskpet.packages.character_import import (ACTION_LABELS, GENERATION_GUIDE, CharacterImportError,
+                                                     CharacterLibrary, doubao_instruction, find_character_sources,
+                                                     prepare_character)
 from yanyun_deskpet.runtime.animation import AnimationScheduler, active_scene, work_idle_due
 from yanyun_deskpet.runtime.desktop_window import PetWindow
 from yanyun_deskpet.runtime.scene import PROPS
@@ -104,6 +106,43 @@ class CharacterImportTests(unittest.TestCase):
         image.save(self.still)
         with self.assertRaisesRegex(CharacterImportError, "四角底色不一致"):
             prepare_character("背景测试", {"idle": self.still})
+
+    def test_named_folder_prepares_multiple_clips_in_one_import(self):
+        self.write_pose(self.root / "IDLE.png")
+        self.write_pose(self.root / "reading.PNG")
+        self.write_pose(self.root / "reference.png")
+        (self.root / "rest.png").mkdir()
+        (self.root / "key_press.mp4").touch()
+        sources = find_character_sources(self.root)
+        self.assertEqual({action: path.name for action, path in sources.items()},
+                         {"idle": "IDLE.png", "reading": "reading.PNG"})
+        prepared = prepare_character("试装", sources)
+        self.assertEqual(set(prepared.animations), {"idle", "reading"})
+
+    def test_named_folder_requires_idle_and_reports_duplicate_actions(self):
+        self.write_pose(self.root / "reading.png")
+        with self.assertRaisesRegex(CharacterImportError, "没有找到.*idle.png"):
+            find_character_sources(self.root)
+        self.write_pose(self.root / "idle.png")
+        (self.root / "idle.gif").touch()
+        with self.assertRaisesRegex(CharacterImportError, "角色立绘或待机.*多个文件"):
+            find_character_sources(self.root)
+
+    def test_named_folder_reports_unreadable_directory(self):
+        with self.assertRaisesRegex(CharacterImportError, "无法读取素材文件夹"):
+            find_character_sources(self.root / "不存在")
+
+
+class GenerationGuideTests(unittest.TestCase):
+    def test_readme_and_copied_instruction_point_to_packaged_guide(self):
+        repository = Path(__file__).resolve().parents[1]
+        readme = (repository / "README.md").read_text(encoding="utf-8")
+        guide = (repository / GENERATION_GUIDE).read_text(encoding="utf-8")
+        self.assertIn(f"> {doubao_instruction()}", readme.splitlines())
+        selected_path = Path("D:/我的应用/燕云桌宠")
+        self.assertIn(str(selected_path / GENERATION_GUIDE), doubao_instruction(selected_path))
+        documented_actions = {Path(row.split("`")[1]).stem for row in guide.splitlines() if row.startswith("| `")}
+        self.assertEqual(documented_actions, set(ACTION_LABELS))
 
 
 class WorkIdleTests(unittest.TestCase):

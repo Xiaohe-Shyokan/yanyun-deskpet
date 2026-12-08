@@ -25,6 +25,8 @@ ACTION_LABELS = {
 }
 ONE_SHOTS = {"page_turn": "reading", "key_press": "typing_ready"}
 IMAGE_FORMATS = ("PNG", "GIF", "WEBP", "JPEG")
+IMAGE_EXTENSIONS = (".png", ".gif", ".webp", ".jpg", ".jpeg")
+GENERATION_GUIDE = "角色生成指南.md"
 MAX_SOURCE_SIDE = 4096
 MAX_SOURCE_FRAMES = 60
 MAX_SOURCE_BYTES = 24 * 1024 * 1024
@@ -36,16 +38,36 @@ PADDING = 10
 MAX_COLUMNS = 12
 _COLOR_RUN = re.compile(b"\xff+")
 
-REFERENCE_BRIEF = """根据我上传的角色截图，生成一张可以导入「燕云桌宠」的角色标准图。
-保持同一角色、同一套外观和一个固定视角。保留脸型、发型、服装主色和主要配饰。
-用正面或轻微四分之三侧面的全身立绘，简洁的二维轻 Q 版造型，头发、双手和脚完整可见。
-角色居中，脚底靠下，四周保留约 8% 空白。画布建议 768×768 或 1024×1024。
-输出一张真实透明背景的 PNG。也可以用角色身上没有的连续纯色底。
-画面只保留角色，去掉文字、边框、场景、地面阴影和道具。"""
-
 
 class CharacterImportError(ValueError):
     """A chosen file or prepared character could not be imported."""
+
+
+def doubao_instruction(installation: Path | None = None) -> str:
+    guide = f"燕云桌宠安装目录里的《{GENERATION_GUIDE}》"
+    if installation is not None:
+        guide = f"《{installation / GENERATION_GUIDE}》"
+    return f"请读取{guide}，按指南先提醒我选择画风，再给我参考图清单、动作素材、生图提示词和导入文件名。"
+
+
+def find_character_sources(directory: Path) -> dict[str, Path]:
+    """Match named output files to import fields in a single character folder."""
+    sources: dict[str, Path] = {}
+    try:
+        for file in directory.iterdir():
+            action = file.stem.casefold()
+            if action not in ACTION_LABELS or file.suffix.casefold() not in IMAGE_EXTENSIONS:
+                continue
+            if file.is_symlink() or not file.is_file():
+                continue
+            if action in sources:
+                raise CharacterImportError(f"「{ACTION_LABELS[action]}」有多个文件，请每种动作保留一个。")
+            sources[action] = file
+    except OSError as error:
+        raise CharacterImportError("无法读取素材文件夹，请检查文件夹是否存在且可访问。") from error
+    if "idle" not in sources:
+        raise CharacterImportError("没有找到角色立绘或待机素材，请将该文件命名为 idle.png 或 idle.gif 等。")
+    return sources
 
 
 @dataclass(slots=True)

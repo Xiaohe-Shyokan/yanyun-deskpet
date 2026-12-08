@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+import sys
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
@@ -11,8 +12,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBo
                                QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QVBoxLayout)
 
-from ..packages.character_import import (ACTION_LABELS, REFERENCE_BRIEF, CharacterImportError,
-                                         PreparedCharacter, prepare_character)
+from ..packages.character_import import (ACTION_LABELS, IMAGE_EXTENSIONS, CharacterImportError, PreparedCharacter,
+                                         doubao_instruction, find_character_sources, prepare_character)
 
 
 class CharacterDialog(QDialog):
@@ -24,6 +25,7 @@ class CharacterDialog(QDialog):
         self._prepared: PreparedCharacter | None = None
         self._atlas = None
         self._preview_index = 0
+        self._last_folder_name = ""
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -31,12 +33,18 @@ class CharacterDialog(QDialog):
         self.finished.connect(lambda _result: self._timer.stop())
 
         layout = QVBoxLayout(self)
-        guide = QLabel("在豆包工作等工具生成角色图。先选一张立绘或待机动图，即可预览并应用。")
+        guide = QLabel("把一句话发给豆包工作，让它按安装目录的指南帮你选画风、备图。生成后可一次导入整个素材文件夹。")
         guide.setWordWrap(True)
         layout.addWidget(guide)
-        copy = QPushButton("复制生图提示词")
-        copy.clicked.connect(self._copy_brief)
-        layout.addWidget(copy, 0, Qt.AlignmentFlag.AlignLeft)
+        shortcuts = QHBoxLayout()
+        copy = QPushButton("复制豆包工作指令")
+        copy.clicked.connect(self._copy_instruction)
+        shortcuts.addWidget(copy)
+        folder = QPushButton("选择素材文件夹…")
+        folder.clicked.connect(self._browse_folder)
+        shortcuts.addWidget(folder)
+        shortcuts.addStretch()
+        layout.addLayout(shortcuts)
 
         form = QFormLayout()
         self._name = QLineEdit()
@@ -93,14 +101,35 @@ class CharacterDialog(QDialog):
         self._apply.clicked.connect(self._save)
         layout.addWidget(buttons)
 
-    def _copy_brief(self) -> None:
-        QApplication.clipboard().setText(REFERENCE_BRIEF)
-        self._message.setText("已复制提示词，可以粘贴到豆包工作。")
+    def _copy_instruction(self) -> None:
+        installation = Path(sys.executable).parent if getattr(sys, "frozen", False) else None
+        QApplication.clipboard().setText(doubao_instruction(installation))
+        self._message.setText("已复制。请在豆包工作的「本地电脑」任务中粘贴发送。")
+
+    def _browse_folder(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "选择生成素材所在的文件夹")
+        if not selected:
+            return
+        directory = Path(selected)
+        try:
+            sources = find_character_sources(directory)
+        except CharacterImportError as error:
+            self._message.setText(str(error))
+            return
+
+        self._invalidate()
+        if not self._name.text().strip() or self._name.text() == self._last_folder_name:
+            self._name.setText(directory.name)
+            self._last_folder_name = self._name.text()
+        for action, field in self._files.items():
+            field.setText(str(sources[action]) if action in sources else "")
+        self._prepare()
 
     def _browse(self, action: str) -> None:
         line = self._files[action]
+        patterns = " ".join(f"*{extension}" for extension in IMAGE_EXTENSIONS)
         filename, _ = QFileDialog.getOpenFileName(self, ACTION_LABELS[action], line.text(),
-                                                 "角色素材 (*.png *.gif *.webp *.jpg *.jpeg)")
+                                                 f"角色素材 ({patterns})")
         if filename:
             line.setText(filename)
 
