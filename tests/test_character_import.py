@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
@@ -175,6 +175,17 @@ class CharacterImportTests(unittest.TestCase):
         for clip in manifest.animations.values():
             for index in clip.frames:
                 self.assertEqual(atlas.crop(index).tobytes(), original.crop(index).tobytes())
+
+    def test_export_failure_preserves_previous_package_and_cleans_temporary_file(self):
+        identifier = self.library.publish(prepare_character("导出测试", {"idle": self.still}))
+        package = self.root / "分享.ydpet"
+        self.library.export_package(identifier, package)
+        contents = package.read_bytes()
+        with patch.object(Path, "replace", side_effect=PermissionError):
+            with self.assertRaisesRegex(CharacterImportError, "角色包导出失败"):
+                self.library.export_package(identifier, package)
+        self.assertEqual(package.read_bytes(), contents)
+        self.assertEqual(list(self.root.glob(".ydpet-*.tmp")), [])
 
     def test_invalid_package_keeps_existing_library(self):
         original = self.library.publish(prepare_character("已有角色", {"idle": self.still}))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from hashlib import blake2s
 from io import BytesIO
@@ -11,7 +12,7 @@ from itertools import groupby
 import json
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from uuid import uuid4
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from zlib import error as ZlibError
@@ -381,21 +382,28 @@ class CharacterLibrary:
         return self._publish(prepared, uuid4().hex)
 
     def export_package(self, identifier: str, target: Path) -> None:
+        temporary: Path | None = None
         try:
             manifest = load_manifest(self._directory(identifier))
             character = _portable_character(manifest, manifest.sprite_path)
             index = {"format": _PACKAGE_FORMAT, "version": 1, "id": identifier}
             sheet = BytesIO()
             character.sheet.save(sheet, format="PNG")
-            with TemporaryDirectory(prefix=".ydpet-", dir=target.parent) as working:
-                temporary = Path(working) / "character.ydpet"
-                with ZipFile(temporary, "w", compression=ZIP_DEFLATED) as bundle:
+            # Create the file in the chosen folder so it inherits that folder's sharing permissions.
+            with NamedTemporaryFile(prefix=".ydpet-", suffix=".tmp", dir=target.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                with ZipFile(stream, "w", compression=ZIP_DEFLATED) as bundle:
                     bundle.writestr("package.json", json.dumps(index).encode("utf-8"))
                     bundle.writestr("pet.json", json.dumps(character.manifest_data(), ensure_ascii=False).encode("utf-8"))
                     bundle.writestr("sprite.png", sheet.getvalue(), compress_type=ZIP_STORED)
-                temporary.replace(target)
+            temporary.replace(target)
+            temporary = None
         except (OSError, UnicodeError, ManifestError, Image.DecompressionBombError) as error:
             raise CharacterImportError("角色包导出失败，请检查角色素材、目标位置和写入权限。") from error
+        finally:
+            if temporary is not None:
+                with suppress(OSError):
+                    temporary.unlink(missing_ok=True)
 
     def import_package(self, path: Path) -> str:
         try:
