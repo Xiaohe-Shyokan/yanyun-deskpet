@@ -39,6 +39,7 @@ Source: "qt-licenses\*"; DestDir: "{app}\_internal\LICENSES\Qt"; Flags: ignoreve
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\角色生成指南.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\examples\motion-reference\*"; DestDir: "{app}\examples\motion-reference"; Flags: ignoreversion
+Source: "..\..\examples\pose-references\*"; DestDir: "{app}\examples\pose-references"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"

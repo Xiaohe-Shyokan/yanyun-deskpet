@@ -208,6 +208,25 @@ class GenerationGuideTests(unittest.TestCase):
             self.assertTrue(prepared.animations[name].loop)
             self.assertGreaterEqual(len(prepared.animations[name].frames), 8)
 
+    def test_revised_pose_reference_folders_can_be_imported_separately(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "pose-references"
+        reading_actions = {"idle", "reading", "page_turn", "typing_ready", "key_press_left", "key_press_right"}
+        for name in ("kneeling", "side-lying"):
+            with self.subTest(pose=name):
+                clips = prepare_character(name, find_character_sources(examples / name)).animations
+                self.assertEqual(set(clips), reading_actions)
+                self.assertTrue(clips["reading"].loop)
+                self.assertGreater(len(clips["reading"].frames), 1)
+                self.assertEqual(len(clips["page_turn"].frames), 24)
+                self.assertEqual(sum(clips["page_turn"].frame_durations_ms), 1440)
+                self.assertEqual(clips["page_turn"].fallback, "reading")
+        for name in ("chenyin", "dufeng"):
+            with self.subTest(pose=name):
+                clips = prepare_character(name, find_character_sources(examples / name)).animations
+                self.assertEqual(set(clips), {"idle"})
+                self.assertTrue(clips["idle"].loop)
+                self.assertGreater(len(clips["idle"].frames), 1)
+
 
 class WorkIdleTests(unittest.TestCase):
     def test_waiting_and_resuming_respect_the_configured_delay(self):

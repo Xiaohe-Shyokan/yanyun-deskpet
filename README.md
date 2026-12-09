@@ -32,6 +32,8 @@
 
 安装目录里的 `examples\motion-reference` 是可直接导入的参考素材。选这个文件夹即可试用站姿呼吸、两种特殊待机、三种拖动、翻页和左右手按键。导入新版翻页素材需要至少 1 秒、8 帧不同的画面。已保存的短翻页素材会继续显示阅读姿态，重新导入合格的动图即可恢复翻页。 [动作规格与 GIF](角色生成指南.md#动作约束和参考样片)
 
+从安装目录的 `examples\pose-references` 中选一个子文件夹导入。`kneeling` 是跪坐翻书，`side-lying` 是侧卧翻书，两套都带有阅读循环、1.44 秒的翻页动图和指尖轻压键帽的工作素材。`chenyin` 和 `dufeng` 分别是「沉吟」和「独枫」待机，可以单独导入，也可以将其中的 `idle.gif` 用作自己角色的默认待机。 [四套姿态样片](examples/pose-references)
+
 ## 开发者构建
 
 在 Windows 上准备 x64 Python 3.13 和 Inno Setup 6.7.4，在仓库根目录打开 PowerShell。下面的 `--iscc` 填本机 Inno Setup 的实际编译器路径。首次安装构建依赖需要联网。 [Inno Setup 6.7.4](https://github.com/jrsoftware/issrc/releases/tag/is-6_7_4)
