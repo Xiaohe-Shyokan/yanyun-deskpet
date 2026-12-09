@@ -13,9 +13,11 @@
 ## 用豆包做第一个角色
 
 1. 准备一张清楚的全身角色截图。打开豆包的「图像生成」，按页面提示登录，在参考图入口上传截图。 [豆包图像生成](https://www.doubao.com/chat/create-image)
-2. 复制下面的提示词。把「像素风」换成你想要的画风，比如 Q 版漫画或水墨。
+2. 想用默认的 Q 版像素风，再上传安装目录里的 `examples\style-references\chibi-pixel.png`，并复制下面的提示词。喜欢其他画风时，可以替换提示词中的画风描述，或上传自己的风格参考。 [查看 Q 版风格参考图](examples/style-references/chibi-pixel.png)
 
-   > 用我上传的截图做一张像素风全身桌宠立绘。保留角色的脸、发型、发饰和衣服主色，双脚站稳，人物居中，四周留空。背景用透明底，或用一种角色身上没有的纯色。
+   > 用我的角色截图做一张 Q 版像素全身桌宠立绘，保留角色的脸、发型、服装和配饰。画风采用大头短身的比例、清晰的像素轮廓和分块阴影。如果我也上传了 Q 版参考图，请用它对照画风。画面里只放这一位角色，双脚站稳，四周留空。背景用透明底，或用一种角色身上没有的纯色。
+
+   如果工具一次只能传一张图片，上传角色截图，再用提示词里的文字描述画风。
 
 3. 下载满意的图，存进一个以角色命名的文件夹。PNG 命名为 `idle.png`，JPEG 就用 `idle.jpg`。这一张图就够试装。
 
@@ -73,7 +75,7 @@ py -3.13 -m venv .venv
 
 安装包输出到 `dist/windows/`。构建脚本用 PyInstaller 打包运行组件，再由 Inno Setup 生成单个安装程序。简体中文安装界面采用 Inno Setup 6.7.4 提供的社区翻译。 [翻译来源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl) · [许可](packaging/windows/InnoSetup-LICENSE.txt)
 
-也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.5.0.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
+也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.5.1.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
 
 从源码调试时可以在同一个虚拟环境直接启动。
 

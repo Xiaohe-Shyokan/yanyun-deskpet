@@ -40,6 +40,7 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\角色生成指南.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\examples\motion-reference\*"; DestDir: "{app}\examples\motion-reference"; Flags: ignoreversion
 Source: "..\..\examples\pose-references\*"; DestDir: "{app}\examples\pose-references"; Flags: ignoreversion recursesubdirs
+Source: "..\..\examples\style-references\chibi-pixel.png"; DestDir: "{app}\examples\style-references"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"
