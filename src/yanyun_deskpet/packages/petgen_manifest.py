@@ -50,7 +50,10 @@ def load_manifest(directory: Path) -> PetManifest:
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise ManifestError(f"cannot read {manifest_path}: {error}") from error
+    return parse_manifest(raw, directory)
 
+
+def parse_manifest(raw: object, directory: Path) -> PetManifest:
     if not isinstance(raw, dict):
         raise ManifestError("pet.json must be a JSON object")
     name = raw.get("displayName")

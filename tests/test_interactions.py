@@ -18,6 +18,30 @@ from PIL import Image
 class SessionTests(unittest.TestCase):
     day = date(2026, 1, 1)
 
+    def test_character_switch_keeps_session_and_restores_selection_after_restart(self):
+        session = Session.load("", self.day, 100)
+        session.preferences.position = (140, 250)
+        session.preferences.mode = "work"
+        session.counts.record(self.day)
+        session.timer.start(100, 25, 5)
+        first, second = "a" * 32, "b" * 32
+        assets = {first: (object(), object()), second: (object(), object())}
+        controller = SimpleNamespace(preferences=session.preferences, window=Mock(), tray=None, save=Mock(),
+                                     library=SimpleNamespace(load=assets.__getitem__),
+                                     _sync_character_actions=Mock(), builtin_character=(object(), object()))
+        for identifier in (first, second):
+            DeskPet._activate_character(controller, identifier)
+            controller.window.set_character.assert_called_with(*assets[identifier], builtin=False)
+            self.assertEqual(Session.load(session.dump(), self.day, 101).preferences.character_id, identifier)
+        DeskPet._activate_character(controller, None)
+        controller.window.set_character.assert_called_with(*controller.builtin_character, builtin=True)
+        self.assertIsNone(session.preferences.character_id)
+        self.assertEqual(session.preferences.position, (140, 250))
+        self.assertEqual(session.preferences.mode, "work")
+        self.assertEqual((session.counts.today, session.counts.total), (1, 1))
+        self.assertEqual(status_text(session.counts, session.timer.current(101)), "专注 24:59")
+        self.assertEqual(controller.save.call_count, 3)
+
     def test_status_prioritizes_running_timer(self):
         counts = KeyCounts(self.day, today=1234, total=1234)
         timer = Pomodoro()

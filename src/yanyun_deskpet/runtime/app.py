@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox, QSystem
 from ..packages.character_import import DRAG_CHOICES, IDLE_CHOICES, CharacterImportError, CharacterLibrary, PreparedCharacter
 from ..packages.petgen_manifest import FrameAtlas, PetManifest
 from .character_dialog import CharacterDialog
+from .character_manager import CharacterManager
 from .desktop_window import PetWindow
 from .session import MODES, OUTFITS, POSES, Session, status_text
 from .settings_dialog import SettingsDialog
@@ -62,6 +63,8 @@ class DeskPet:
         self.drag_menu.aboutToShow.connect(self._list_drag_poses)
         self.character_menu = self.menu.addMenu("切换角色")
         self.character_menu.aboutToShow.connect(self._list_characters)
+        self._list_characters()
+        self.menu.addAction("角色管理…", self._open_character_manager)
         self.menu.addAction("角色素材导入…", self._open_character_dialog)
         self._sync_character_actions()
         self.menu.addSeparator()
@@ -184,6 +187,12 @@ class DeskPet:
         self.character_dialog.show()
         self.character_dialog.raise_()
         self.character_dialog.activateWindow()
+
+    def _open_character_manager(self) -> None:
+        dialog = CharacterManager(self.window, self.library, self.preferences.character_id, self._activate_character)
+        dialog.exec()
+        dialog.deleteLater()
+        self._list_characters()
 
     def _publish_character(self, prepared: PreparedCharacter) -> None:
         self._activate_character(self.library.publish(prepared))

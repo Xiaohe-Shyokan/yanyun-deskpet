@@ -6,16 +6,19 @@ from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from hashlib import blake2s
+from io import BytesIO
 from itertools import groupby
 import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from uuid import uuid4
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zlib import error as ZlibError
 
 from PIL import Image, ImageChops, ImageOps
 
-from .petgen_manifest import AnimationSpec, FrameAtlas, FrameSpec, ManifestError, PetManifest, load_manifest
+from .petgen_manifest import AnimationSpec, FrameAtlas, FrameSpec, ManifestError, PetManifest, load_manifest, parse_manifest
 
 IDLE_CHOICES = {"idle": "站姿呼吸", "idle_folded": "抱臂远望", "idle_scabbard": "扶鞘调息"}
 DRAG_CHOICES = {"dragging": "轻晃悬停", "dragging_startled": "受惊扑腾", "dragging_dangle": "放松垂挂"}
@@ -50,6 +53,9 @@ WORK_SIDE = 320
 FRAME_SIDE = 176
 PADDING = 10
 MAX_COLUMNS = 12
+CHARACTER_PACKAGE_EXTENSION = ".ydpet"
+_PACKAGE_FORMAT = "yanyun-deskpet-character"
+_PACKAGE_FILE_LIMITS = {"package.json": 4_096, "pet.json": 256 * 1024, "sprite.png": MAX_SOURCE_BYTES}
 _COLOR_RUN = re.compile(b"\xff+")
 
 
@@ -89,6 +95,20 @@ def page_turn_timing_valid(durations: Sequence[int]) -> bool:
             and max(durations) <= PAGE_TURN_MAX_FRAME_MS)
 
 
+def _manifest_data(name: str, spec: FrameSpec, animations: dict[str, AnimationSpec]) -> dict:
+    return {
+        "displayName": name,
+        "spritesheetPath": "sprite.png",
+        "frame": {"width": spec.width, "height": spec.height, "columns": spec.columns, "rows": spec.rows},
+        "animations": {
+            action: {"frames": list(clip.frames), "fps": clip.fps, "loop": clip.loop,
+                     "fallback": clip.fallback,
+                     "frameDurationsMs": list(clip.frame_durations_ms) if clip.frame_durations_ms else None}
+            for action, clip in animations.items()
+        },
+    }
+
+
 @dataclass(slots=True)
 class PreparedCharacter:
     name: str
@@ -100,17 +120,7 @@ class PreparedCharacter:
         return FrameAtlas(self.sheet, self.frame_spec)
 
     def manifest_data(self) -> dict:
-        spec = self.frame_spec
-        return {
-            "displayName": self.name,
-            "spritesheetPath": "sprite.png",
-            "frame": {"width": spec.width, "height": spec.height, "columns": spec.columns, "rows": spec.rows},
-            "animations": {
-                action: {"frames": clip.frames, "fps": clip.fps, "loop": clip.loop,
-                         "fallback": clip.fallback, "frameDurationsMs": clip.frame_durations_ms}
-                for action, clip in self.animations.items()
-            },
-        }
+        return _manifest_data(self.name, self.frame_spec, self.animations)
 
 
 @dataclass(slots=True)
@@ -288,6 +298,49 @@ def valid_character_id(identifier: object) -> bool:
     return isinstance(identifier, str) and bool(re.fullmatch(r"[a-f0-9]{32}", identifier))
 
 
+def _package_payload(path: Path) -> dict[str, bytes]:
+    cap = sum(_PACKAGE_FILE_LIMITS.values()) + 1024 * 1024
+    if not 0 < path.stat().st_size <= cap:
+        raise CharacterImportError("角色包为空或超过大小限制。")
+    with ZipFile(path) as bundle:
+        members = bundle.infolist()
+        names = {member.filename for member in members}
+        if len(members) != len(_PACKAGE_FILE_LIMITS) or names != _PACKAGE_FILE_LIMITS.keys():
+            raise CharacterImportError("角色包的文件清单不正确。")
+        payload = {}
+        for member in members:
+            limit = _PACKAGE_FILE_LIMITS[member.filename]
+            if not 0 < member.file_size <= limit or member.compress_type not in (ZIP_DEFLATED, ZIP_STORED):
+                raise CharacterImportError("角色包的资源大小或压缩格式不受支持。")
+            with bundle.open(member) as stream:
+                data = stream.read(limit + 1)
+            if len(data) != member.file_size:
+                raise CharacterImportError("角色包的资源大小与清单不符。")
+            payload[member.filename] = data
+        return payload
+
+
+def _package_sheet(source: Path | BytesIO, frame: FrameSpec) -> Image.Image:
+    size = frame.width * frame.columns, frame.height * frame.rows
+    if (frame.frame_count > MAX_BUNDLE_FRAMES or max(frame.width, frame.height) > 512
+            or max(size) > MAX_SOURCE_SIDE or size[0] * size[1] > MAX_BUNDLE_FRAMES * FRAME_SIDE ** 2):
+        raise CharacterImportError("角色包的精灵图尺寸超出支持范围。")
+    with Image.open(source, formats=["PNG"]) as image:
+        if image.size != size or image.is_animated:
+            raise CharacterImportError("角色包需要一张与清单尺寸相符的静态精灵图。")
+        sheet = image.convert("RGBA")
+    sheet.info.clear()
+    return sheet
+
+
+def _portable_character(manifest: PetManifest, source: Path | BytesIO) -> PreparedCharacter:
+    if (len(manifest.display_name) > 48 or "idle" not in manifest.animations
+            or sum(len(clip.frames) for clip in manifest.animations.values()) > MAX_BUNDLE_FRAMES):
+        raise CharacterImportError("角色包名称过长、缺少待机动作或动画帧数超出限制。")
+    return PreparedCharacter(manifest.display_name, _package_sheet(source, manifest.frame), manifest.frame,
+                             manifest.animations)
+
+
 class CharacterLibrary:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
@@ -325,10 +378,59 @@ class CharacterLibrary:
         return sorted(entries, key=lambda entry: (entry[1].casefold(), entry[0]))
 
     def publish(self, prepared: PreparedCharacter) -> str:
-        identifier = uuid4().hex
+        return self._publish(prepared, uuid4().hex)
+
+    def export_package(self, identifier: str, target: Path) -> None:
+        try:
+            manifest = load_manifest(self._directory(identifier))
+            character = _portable_character(manifest, manifest.sprite_path)
+            index = {"format": _PACKAGE_FORMAT, "version": 1, "id": identifier}
+            sheet = BytesIO()
+            character.sheet.save(sheet, format="PNG")
+            with TemporaryDirectory(prefix=".ydpet-", dir=target.parent) as working:
+                temporary = Path(working) / "character.ydpet"
+                with ZipFile(temporary, "w", compression=ZIP_DEFLATED) as bundle:
+                    bundle.writestr("package.json", json.dumps(index).encode("utf-8"))
+                    bundle.writestr("pet.json", json.dumps(character.manifest_data(), ensure_ascii=False).encode("utf-8"))
+                    bundle.writestr("sprite.png", sheet.getvalue(), compress_type=ZIP_STORED)
+                temporary.replace(target)
+        except (OSError, UnicodeError, ManifestError, Image.DecompressionBombError) as error:
+            raise CharacterImportError("角色包导出失败，请检查角色素材、目标位置和写入权限。") from error
+
+    def import_package(self, path: Path) -> str:
+        try:
+            payload = _package_payload(path)
+            index = json.loads(payload["package.json"])
+            if (not isinstance(index, dict) or index.get("format") != _PACKAGE_FORMAT
+                    or type(index.get("version")) is not int or index["version"] != 1
+                    or not valid_character_id(index.get("id"))):
+                raise CharacterImportError("角色包版本或编号不受支持。")
+            raw = json.loads(payload["pet.json"])
+            if not isinstance(raw, dict) or raw.get("spritesheetPath") != "sprite.png":
+                raise CharacterImportError("角色包的精灵图清单无效。")
+            manifest = parse_manifest(raw, self.root)
+            prepared = _portable_character(manifest, BytesIO(payload["sprite.png"]))
+        except CharacterImportError:
+            raise
+        except (OSError, BadZipFile, EOFError, ValueError, RuntimeError, ZlibError, Image.DecompressionBombError) as error:
+            raise CharacterImportError("无法读取这个角色包，请检查文件是否完整。") from error
+        return self._publish(prepared, index["id"])
+
+    @staticmethod
+    def _reuse(destination: Path, prepared: PreparedCharacter) -> None:
+        manifest = load_manifest(destination)
+        previous = _portable_character(manifest, manifest.sprite_path)
+        if (prepared.manifest_data() != previous.manifest_data()
+                or prepared.sheet.tobytes() != previous.sheet.tobytes()):
+            raise CharacterImportError("该角色包的编号已被不同的角色素材使用。")
+
+    def _publish(self, prepared: PreparedCharacter, identifier: str) -> str:
         try:
             self.root.mkdir(parents=True, exist_ok=True)
             destination = self._directory(identifier)
+            if destination.exists():
+                self._reuse(destination, prepared)
+                return identifier
             with TemporaryDirectory(prefix=".preparing-", dir=self.root) as working:
                 staging = Path(working)
                 prepared.sheet.save(staging / "sprite.png")
@@ -336,7 +438,12 @@ class CharacterLibrary:
                     json.dumps(prepared.manifest_data(), ensure_ascii=False, indent=2), encoding="utf-8")
                 manifest = load_manifest(staging)
                 FrameAtlas.load(manifest.sprite_path, manifest.frame)
-                staging.rename(destination)
-        except (OSError, ManifestError) as error:
+                try:
+                    staging.rename(destination)
+                except OSError:
+                    if not destination.is_dir():
+                        raise
+                    self._reuse(destination, prepared)
+        except (OSError, UnicodeError, ManifestError, Image.DecompressionBombError) as error:
             raise CharacterImportError("角色包保存失败，请检查本机磁盘空间与权限后重试。") from error
         return identifier
