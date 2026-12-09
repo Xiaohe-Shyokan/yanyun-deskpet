@@ -7,7 +7,7 @@ from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox, QSystemTrayIcon
 
-from ..packages.character_import import CharacterImportError, CharacterLibrary, PreparedCharacter
+from ..packages.character_import import DRAG_CHOICES, IDLE_CHOICES, CharacterImportError, CharacterLibrary, PreparedCharacter
 from ..packages.petgen_manifest import FrameAtlas, PetManifest
 from .character_dialog import CharacterDialog
 from .desktop_window import PetWindow
@@ -56,7 +56,10 @@ class DeskPet:
         """)
         self._add_choices("陪伴模式", MODES, "mode")
         self.outfit_menu = self._add_choices("更换外观", {key: label for key, (label, _) in OUTFITS.items()}, "outfit")
-        self.pose_menu = self._add_choices("待机姿态", POSES, "pose")
+        self.pose_menu = self.menu.addMenu("待机姿态")
+        self.pose_menu.aboutToShow.connect(self._list_idle_poses)
+        self.drag_menu = self.menu.addMenu("拖动姿态")
+        self.drag_menu.aboutToShow.connect(self._list_drag_poses)
         self.character_menu = self.menu.addMenu("切换角色")
         self.character_menu.aboutToShow.connect(self._list_characters)
         self.menu.addAction("角色素材导入…", self._open_character_dialog)
@@ -150,9 +153,29 @@ class DeskPet:
         self.save()
 
     def _sync_character_actions(self) -> None:
-        builtin = self.preferences.character_id is None
-        self.outfit_menu.setEnabled(builtin)
-        self.pose_menu.setEnabled(builtin)
+        self.outfit_menu.setEnabled(self.preferences.character_id is None)
+
+    def _list_idle_poses(self) -> None:
+        if self.preferences.character_id is None:
+            self._list_motion_choices(self.pose_menu, POSES, "pose")
+        else:
+            available = {key: label for key, label in IDLE_CHOICES.items() if self.window.has_animation(key)}
+            self._list_motion_choices(self.pose_menu, available, "character_pose")
+
+    def _list_drag_poses(self) -> None:
+        available = {key: label for key, label in DRAG_CHOICES.items() if self.window.has_animation(key)}
+        self._list_motion_choices(self.drag_menu, available, "drag_pose")
+
+    def _list_motion_choices(self, menu: QMenu, choices: dict[str, str], field: str) -> None:
+        menu.clear()
+        selected = getattr(self.preferences, field)
+        if selected not in choices:
+            selected = next(iter(choices), None)
+        for key, label in choices.items():
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(key == selected)
+            action.triggered.connect(lambda _checked=False, value=key: self._choose(field, value))
 
     def _open_character_dialog(self) -> None:
         if self.character_dialog is None:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yanyun-deskpet"
-version = "0.3.2"
+version = "0.4.0"
 description = "燕云桌宠 Windows 运行器与角色素材导入工具"
 readme = "README.md"
 requires-python = ">=3.11,<3.14"

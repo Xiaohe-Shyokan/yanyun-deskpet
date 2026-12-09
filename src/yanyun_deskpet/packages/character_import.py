@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Sequence
 from dataclasses import dataclass
+from hashlib import blake2s
+from itertools import groupby
 import json
 from pathlib import Path
 import re
@@ -14,16 +17,27 @@ from PIL import Image, ImageChops, ImageOps
 
 from .petgen_manifest import AnimationSpec, FrameAtlas, FrameSpec, ManifestError, PetManifest, load_manifest
 
+IDLE_CHOICES = {"idle": "站姿呼吸", "idle_folded": "抱臂远望", "idle_scabbard": "扶鞘调息"}
+DRAG_CHOICES = {"dragging": "轻晃悬停", "dragging_startled": "受惊扑腾", "dragging_dangle": "放松垂挂"}
+HAND_CLIPS = ("key_press_left", "key_press_right")
+KEY_CLIPS = (*HAND_CLIPS, "key_press")
 ACTION_LABELS = {
-    "idle": "角色立绘或待机",
+    **IDLE_CHOICES,
+    "idle": "站姿呼吸或角色立绘",
     "reading": "阅读",
     "page_turn": "翻页",
     "typing_ready": "工作坐姿",
-    "key_press": "打字动作",
+    "key_press_left": "左手按键",
+    "key_press_right": "右手按键",
+    "key_press": "旧版通用打字动图",
     "rest": "休息",
-    "dragging": "拖动",
+    **DRAG_CHOICES,
 }
-ONE_SHOTS = {"page_turn": "reading", "key_press": "typing_ready"}
+ONE_SHOTS = {"page_turn": "reading", **dict.fromkeys(KEY_CLIPS, "typing_ready")}
+PAGE_TURN_MIN_MS = 1_000
+PAGE_TURN_MIN_FRAMES = 8
+PAGE_TURN_MAX_FRAME_MS = 250
+HAND_POSE_MS = 180
 IMAGE_FORMATS = ("PNG", "GIF", "WEBP", "JPEG")
 IMAGE_EXTENSIONS = (".png", ".gif", ".webp", ".jpg", ".jpeg")
 GENERATION_GUIDE = "角色生成指南.md"
@@ -70,6 +84,11 @@ def find_character_sources(directory: Path) -> dict[str, Path]:
     return sources
 
 
+def page_turn_timing_valid(durations: Sequence[int]) -> bool:
+    return (len(durations) >= PAGE_TURN_MIN_FRAMES and sum(durations) >= PAGE_TURN_MIN_MS
+            and max(durations) <= PAGE_TURN_MAX_FRAME_MS)
+
+
 @dataclass(slots=True)
 class PreparedCharacter:
     name: str
@@ -99,6 +118,32 @@ class _SourceClip:
     frames: list[Image.Image]
     durations: list[int]
     bounds: tuple[int, int, int, int]
+
+
+def _union(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    return min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])
+
+
+def _validate_motion(action: str, frames: list[Image.Image], durations: list[int]) -> None:
+    if action == "page_turn":
+        if not page_turn_timing_valid(durations):
+            raise CharacterImportError("翻页必须连续播放至少 1 秒、至少 8 帧，每帧最多 250 毫秒。")
+        minimum = PAGE_TURN_MIN_FRAMES
+    elif action == "key_press" or action in {"idle_folded", "idle_scabbard", "dragging_startled", "dragging_dangle"}:
+        minimum = 2
+    elif action in {"idle", "dragging"} and len(frames) > 1:
+        minimum = 2
+    else:
+        return
+
+    signatures = [blake2s(frame.convert("RGBa").tobytes()).digest() for frame in frames]
+    if len(set(signatures)) < minimum:
+        raise CharacterImportError(f"请提供至少 {minimum} 帧不同的画面，避免用重复帧延长动作。")
+    if action == "page_turn":
+        holds = (sum(duration for _, duration in group)
+                 for _, group in groupby(zip(signatures, durations), key=lambda frame: frame[0]))
+        if max(holds) > PAGE_TURN_MAX_FRAME_MS:
+            raise CharacterImportError("翻页中同一画面停留超过 250 毫秒，请补足连续过渡帧。")
 
 
 def _flat_background(image: Image.Image) -> Image.Image:
@@ -157,9 +202,6 @@ def _read_clip(path: Path, action: str, pixel_budget: int, frame_budget: int) ->
             decoded_pixels = source.width * source.height * count
             if decoded_pixels > pixel_budget or count > frame_budget:
                 raise CharacterImportError("整套素材过大，请先缩小画布或缩短一个动图。")
-            if action in ONE_SHOTS and count < 2:
-                raise CharacterImportError("一次性动作需要至少两帧，可选择 GIF 或动态 WebP。")
-
             frames: list[Image.Image] = []
             durations: list[int] = []
             bounds: tuple[int, int, int, int] | None = None
@@ -167,7 +209,8 @@ def _read_clip(path: Path, action: str, pixel_budget: int, frame_budget: int) ->
                 source.seek(index)
                 source.load()
                 duration = source.info.get("duration")
-                durations.append(max(20, min(10_000, round(duration))) if duration else 125)
+                default_duration = HAND_POSE_MS if action in HAND_CLIPS and count == 1 else 125
+                durations.append(max(20, min(10_000, round(duration))) if duration else default_duration)
                 frame = ImageOps.exif_transpose(source).convert("RGBA")
                 scale = WORK_SIDE / max(frame.size)
                 frame = frame.resize(tuple(max(1, round(side * scale)) for side in frame.size),
@@ -177,14 +220,11 @@ def _read_clip(path: Path, action: str, pixel_budget: int, frame_budget: int) ->
                 visible = frame.getchannel("A").point([0] * 12 + [255] * 244).getbbox()
                 if not visible:
                     raise CharacterImportError(f"第 {index - start + 1} 帧没有可见角色。")
-                if bounds is None:
-                    bounds = visible
-                else:
-                    bounds = (min(bounds[0], visible[0]), min(bounds[1], visible[1]),
-                              max(bounds[2], visible[2]), max(bounds[3], visible[3]))
+                bounds = visible if bounds is None else _union(bounds, visible)
                 frames.append(frame)
             if bounds is None:
                 raise CharacterImportError("素材没有可读取的帧。")
+            _validate_motion(action, frames, durations)
             return _SourceClip(frames, durations, bounds), decoded_pixels
     except CharacterImportError as error:
         raise CharacterImportError(f"{ACTION_LABELS[action]}（{path.name}）{error}") from error
@@ -211,7 +251,13 @@ def prepare_character(name: str, sources: dict[str, Path]) -> PreparedCharacter:
         pixel_budget -= pixels
         frame_budget -= len(clip.frames)
 
-    largest = max(max(clip.bounds[2] - clip.bounds[0], clip.bounds[3] - clip.bounds[1]) for clip in clips.values())
+    shared_bounds: dict[str, tuple[int, int, int, int]] = {}
+    for action, clip in clips.items():
+        base = ONE_SHOTS.get(action, action)
+        previous = shared_bounds.get(base)
+        shared_bounds[base] = clip.bounds if previous is None else _union(previous, clip.bounds)
+
+    largest = max(max(right - left, bottom - top) for left, top, right, bottom in shared_bounds.values())
     scale = (FRAME_SIDE - 2 * PADDING) / largest
     frame_count = MAX_BUNDLE_FRAMES - frame_budget
     columns = min(MAX_COLUMNS, frame_count)
@@ -221,10 +267,11 @@ def prepare_character(name: str, sources: dict[str, Path]) -> PreparedCharacter:
     index = 0
     for action, clip in clips.items():
         first = index
-        left, top, right, bottom = clip.bounds
+        bounds = shared_bounds[ONE_SHOTS.get(action, action)]
+        left, top, right, bottom = bounds
         size = (max(1, round((right - left) * scale)), max(1, round((bottom - top) * scale)))
         for source in clip.frames:
-            frame = source.crop(clip.bounds).resize(size, Image.Resampling.LANCZOS)
+            frame = source.crop(bounds).resize(size, Image.Resampling.LANCZOS)
             x = index % columns * FRAME_SIDE + (FRAME_SIDE - frame.width) // 2
             y = index // columns * FRAME_SIDE + FRAME_SIDE - PADDING - frame.height
             sheet.paste(frame, (x, y))

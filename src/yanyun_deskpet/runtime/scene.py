@@ -4,6 +4,7 @@ from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 
+BOOK_TURN_SECONDS = 1.6
 PROPS = {
     "study": QRectF(31, 99, 82, 39),
     "work": QRectF(24, 99, 96, 41),
@@ -51,10 +52,9 @@ def _keyboard(painter: QPainter, hand: int) -> None:
     painter.setBrush(QColor("#54413f"))
     painter.drawRoundedRect(QRectF(36, 113, 72, 18), 3, 3)
     painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#a88d85"))
     for row in range(2):
         for column in range(9):
-            side = -1 if column < 4 else 1
-            painter.setBrush(QColor("#ffd59d" if hand == side else "#a88d85"))
             painter.drawRoundedRect(QRectF(41 + column * 7, 116 + row * 6, 5, 4), 1, 1)
     painter.setBrush(QColor("#eba76b"))
     painter.drawEllipse(QRectF(49, 105 + (4 if hand == -1 else 0), 12, 9))

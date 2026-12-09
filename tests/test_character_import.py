@@ -4,14 +4,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 from PIL import Image, ImageDraw
 
 from yanyun_deskpet.packages.character_import import (ACTION_LABELS, GENERATION_GUIDE, CharacterImportError,
                                                      CharacterLibrary, find_character_sources,
                                                      generation_instruction, prepare_character)
-from yanyun_deskpet.runtime.animation import AnimationScheduler, active_scene, work_idle_due
+from yanyun_deskpet.packages.petgen_manifest import AnimationSpec
+from yanyun_deskpet.runtime.animation import AnimationScheduler, active_scene, motion_fallbacks, press_clip, work_idle_due
 from yanyun_deskpet.runtime.desktop_window import PetWindow
 from yanyun_deskpet.runtime.scene import PROPS
 from yanyun_deskpet.runtime.session import Session
@@ -31,6 +32,18 @@ class CharacterImportTests(unittest.TestCase):
         pose = Image.new("RGBA", (96, 96))
         ImageDraw.Draw(pose).rectangle((26, 12, 69, 83), fill=(184, 61, 37, 255))
         pose.save(path)
+
+    def write_turn(self, strokes, durations):
+        frames = []
+        for offset in strokes:
+            frame = Image.new("RGB", (80, 80), (0, 240, 60))
+            draw = ImageDraw.Draw(frame)
+            draw.rectangle((12, 10, 69, 71), fill=(214, 66, 42))
+            draw.rectangle((21 + offset, 27, 31 + offset, 52), fill=(254, 229, 108))
+            frames.append(frame)
+        path = self.root / "翻书.gif"
+        frames[0].save(path, save_all=True, append_images=frames[1:], duration=durations, loop=0, optimize=False)
+        return path
 
     def test_single_transparent_still_applies_and_persists(self):
         prepared = prepare_character("", {"idle": self.still})
@@ -65,12 +78,7 @@ class CharacterImportTests(unittest.TestCase):
         self.assertEqual(sprite.getpixel((88, 88)), (*green, 255))
 
     def test_one_shot_clips_keep_frame_timings_and_return_to_their_poses(self):
-        first = Image.new("RGB", (80, 80), (0, 240, 60))
-        ImageDraw.Draw(first).rectangle((12, 10, 69, 71), fill=(214, 66, 42))
-        second = first.copy()
-        ImageDraw.Draw(second).rectangle((38, 28, 48, 55), fill=(254, 229, 108))
-        movement = self.root / "动作.gif"
-        first.save(movement, save_all=True, append_images=[second], duration=[90, 170], loop=0, optimize=False)
+        movement = self.write_turn(range(10), [90, 170, *([100] * 8)])
         prepared = prepare_character("动作测试", {"idle": self.still, "reading": self.still,
                                                 "page_turn": movement, "typing_ready": self.still,
                                                 "key_press": movement})
@@ -84,15 +92,59 @@ class CharacterImportTests(unittest.TestCase):
                 scheduler.advance()
                 self.assertNotEqual(scheduler.current_index(), first_index)
                 self.assertEqual(scheduler.interval_ms, 170)
-                scheduler.advance()
+                for _ in range(9):
+                    scheduler.advance()
                 self.assertEqual(scheduler.name, fallback)
+
+    def test_page_turn_rejects_short_flash_and_repeated_images(self):
+        for offsets, durations, message in (
+            (range(3), [400] * 3, "至少 1 秒、至少 8 帧"),
+            (range(10), [60] * 10, "至少 1 秒、至少 8 帧"),
+            ((0, 1) * 5, [120] * 10, "至少 8 帧不同"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(CharacterImportError, message):
+                prepare_character("翻页检查", {"idle": self.still, "reading": self.still,
+                                                "page_turn": self.write_turn(offsets, durations)})
+
+    def test_hand_pose_can_be_a_still_and_keeps_desk_alignment(self):
+        work_sources = {}
+        for action, hand in (("typing_ready", None), ("key_press_left", (12, 17, 37, 26)),
+                             ("key_press_right", (58, 17, 83, 26))):
+            canvas = Image.new("RGBA", (96, 96))
+            draw = ImageDraw.Draw(canvas)
+            draw.rectangle((29, 39, 66, 87), fill="teal")
+            if hand is not None:
+                draw.rectangle(hand, fill="orange")
+            path = self.root / f"{action}.png"
+            canvas.save(path)
+            work_sources[action] = path
+        prepared = prepare_character("工作", {"idle": self.still, **work_sources})
+        atlas = prepared.preview_atlas()
+        ready, left, right = (atlas.crop(prepared.animations[name].frames[0]) for name in work_sources)
+        desk_box = (0, 116, 176, 176)
+        self.assertEqual(ready.crop(desk_box).tobytes(), left.crop(desk_box).tobytes())
+        self.assertEqual(ready.crop(desk_box).tobytes(), right.crop(desk_box).tobytes())
+        self.assertNotEqual(left.tobytes(), right.tobytes())
+        scheduler = AnimationScheduler(prepared.animations)
+        scheduler.play("key_press_left")
+        self.assertEqual(scheduler.interval_ms, 180)
+        scheduler.advance()
+        self.assertEqual(scheduler.name, "typing_ready")
+
+    def test_default_still_gets_motion_without_moving_the_feet(self):
+        prepared = prepare_character("缺省动作", {"idle": self.still})
+        clips, frames = motion_fallbacks(prepared.animations, prepared.preview_atlas(), prepared.frame_spec.frame_count)
+        for action in ("idle", "dragging"):
+            self.assertGreater(len({frames[index].tobytes() for index in clips[action].frames}), 1)
+            self.assertTrue(clips[action].loop)
+        self.assertEqual(len({frames[index].getbbox()[3] for index in clips["idle"].frames}), 1)
 
     def test_bad_replacement_leaves_existing_character_available(self):
         prepared = prepare_character("先前的角色", {"idle": self.still})
         identifier = self.library.publish(prepared)
         with self.assertRaisesRegex(CharacterImportError, "同时选择阅读"):
             prepare_character("后续版本", {"idle": self.still, "page_turn": self.still})
-        with self.assertRaisesRegex(CharacterImportError, "至少两帧"):
+        with self.assertRaisesRegex(CharacterImportError, "至少 1 秒、至少 8 帧"):
             prepare_character("后续版本", {"idle": self.still, "reading": self.still, "page_turn": self.still})
         with self.assertRaisesRegex(CharacterImportError, "保存失败"):
             self.library.publish(replace(prepared, sheet=Image.new("RGBA", (1, 1))))
@@ -125,7 +177,7 @@ class CharacterImportTests(unittest.TestCase):
             find_character_sources(self.root)
         self.write_pose(self.root / "idle.png")
         (self.root / "idle.gif").touch()
-        with self.assertRaisesRegex(CharacterImportError, "角色立绘或待机.*多个文件"):
+        with self.assertRaisesRegex(CharacterImportError, "站姿呼吸或角色立绘.*多个文件"):
             find_character_sources(self.root)
 
     def test_named_folder_reports_unreadable_directory(self):
@@ -143,6 +195,37 @@ class GenerationGuideTests(unittest.TestCase):
         self.assertIn(str(selected_path / GENERATION_GUIDE), generation_instruction(selected_path))
         documented_actions = {Path(row.split("`")[1]).stem for row in guide.splitlines() if row.startswith("| `")}
         self.assertEqual(documented_actions, set(ACTION_LABELS))
+
+    def test_installed_reference_folder_contains_playable_variants(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "motion-reference"
+        prepared = prepare_character("动作参考", find_character_sources(examples))
+        expected = set(ACTION_LABELS) - {"rest", "key_press"}
+        self.assertEqual(set(prepared.animations), expected)
+        turn = prepared.animations["page_turn"]
+        self.assertGreaterEqual(sum(turn.frame_durations_ms), 1000)
+        self.assertEqual(turn.fallback, "reading")
+        for name in ("idle", "idle_folded", "idle_scabbard", "dragging", "dragging_startled", "dragging_dangle"):
+            self.assertTrue(prepared.animations[name].loop)
+            self.assertGreaterEqual(len(prepared.animations[name].frames), 8)
+
+    def test_revised_pose_reference_folders_can_be_imported_separately(self):
+        examples = Path(__file__).resolve().parents[1] / "examples" / "pose-references"
+        reading_actions = {"idle", "reading", "page_turn", "typing_ready", "key_press_left", "key_press_right"}
+        for name in ("kneeling", "side-lying"):
+            with self.subTest(pose=name):
+                clips = prepare_character(name, find_character_sources(examples / name)).animations
+                self.assertEqual(set(clips), reading_actions)
+                self.assertTrue(clips["reading"].loop)
+                self.assertGreater(len(clips["reading"].frames), 1)
+                self.assertEqual(len(clips["page_turn"].frames), 24)
+                self.assertEqual(sum(clips["page_turn"].frame_durations_ms), 1440)
+                self.assertEqual(clips["page_turn"].fallback, "reading")
+        for name in ("chenyin", "dufeng"):
+            with self.subTest(pose=name):
+                clips = prepare_character(name, find_character_sources(examples / name)).animations
+                self.assertEqual(set(clips), {"idle"})
+                self.assertTrue(clips["idle"].loop)
+                self.assertGreater(len(clips["idle"].frames), 1)
 
 
 class WorkIdleTests(unittest.TestCase):
@@ -165,6 +248,35 @@ class WorkIdleTests(unittest.TestCase):
         window._scheduler.has_clip.side_effect = {"reading": True, "typing_ready": False}.get
         self.assertIsNone(PetWindow._prop_bounds(window))
         window._scene = "work"
-        self.assertEqual(PetWindow._prop_bounds(window), PROPS["work"])
+        self.assertIsNone(PetWindow._prop_bounds(window))
         window._builtin, window._scene = True, "rest"
         self.assertEqual(PetWindow._prop_bounds(window), PROPS["rest"])
+
+    def test_legacy_three_frame_turn_keeps_reading_pose_but_does_not_flash(self):
+        scheduler = AnimationScheduler({"idle": AnimationSpec((0,), 5, True, "idle"),
+                                        "reading": AnimationSpec((1,), 5, True, "idle"),
+                                        "page_turn": AnimationSpec((2, 3, 4), 8, False, "reading")})
+        self.assertTrue(scheduler.has_clip("reading"))
+        self.assertFalse(scheduler.has_clip("page_turn"))
+
+    def test_work_input_alternates_hand_clips_and_can_clear_feedback(self):
+        ready, left, right = (AnimationSpec((index,), 5, index == 0, "typing_ready") for index in range(3))
+        scheduler = AnimationScheduler({"typing_ready": ready, "key_press_left": left, "key_press_right": right})
+        window = SimpleNamespace(_preferences=SimpleNamespace(mode="work"), _resting=False, _dragging=False,
+                                 _scene="work", _hand=1, _scheduler=scheduler, _update_scene=Mock(),
+                                 _play_clip=Mock(wraps=scheduler.play), update=Mock())
+        PetWindow.react_to_key(window)
+        PetWindow.react_to_key(window)
+        PetWindow.clear_key_feedback(window)
+        self.assertEqual(window._play_clip.call_args_list,
+                         [call("key_press_left"), call("key_press_right"), call("typing_ready")])
+        legacy = AnimationScheduler({"typing_ready": ready, "key_press": left})
+        self.assertEqual(press_clip(legacy, 1), "key_press")
+
+    def test_motion_choices_survive_restart(self):
+        session = Session.load("", date(2026, 1, 1), 100)
+        session.preferences.character_pose = "idle_scabbard"
+        session.preferences.drag_pose = "dragging_startled"
+        reloaded = Session.load(session.dump(), date(2026, 1, 1), 101)
+        self.assertEqual(reloaded.preferences.character_pose, "idle_scabbard")
+        self.assertEqual(reloaded.preferences.drag_pose, "dragging_startled")
