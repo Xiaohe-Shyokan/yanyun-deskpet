@@ -1,27 +1,27 @@
 """Build the x64 desktop bundle and its Windows setup executable."""
 
 import argparse
-import json
 import subprocess
 import sys
 import sysconfig
 import tomllib
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 SETUP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SETUP_DIR.parents[1]
 PLACEHOLDER_DIR = PROJECT_DIR / "src" / "yanyun_deskpet" / "assets" / "placeholder"
+APP_ICON = SETUP_DIR / "app-icon.png"
 APP_NAME = "YanyunDeskpet"
 
 
 def write_icon(icon_path: Path) -> None:
-    manifest = json.loads((PLACEHOLDER_DIR / "pet.json").read_text(encoding="utf-8"))
-    frame = manifest["frame"]
-    with Image.open(PLACEHOLDER_DIR / manifest["spritesheetPath"]) as sprite:
-        icon = sprite.crop((0, 0, frame["width"], frame["height"]))
-        icon.save(icon_path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (128, 128)])
+    sizes = [(size, size) for size in (16, 24, 32, 48, 64, 128, 256)]
+    with Image.open(APP_ICON) as icon:
+        side = max(icon.size)
+        square = ImageOps.pad(icon.convert("RGBA"), (side, side), color=(0, 0, 0, 0))
+        square.save(icon_path, sizes=sizes)
 
 
 def main() -> None:
