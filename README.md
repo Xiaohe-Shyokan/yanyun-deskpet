@@ -8,7 +8,7 @@
 2. 点“下一步”，接受默认目录 `%LOCALAPPDATA%\Programs\YanyunDeskpet`，或在目录选择页点“浏览”自选位置。升级时向导会预填已有的安装目录。点“安装”会将桌宠和 Python、Qt、图像库等运行组件一起装到选定目录。安装与启动可离线完成，使用当前用户权限。
 3. 点“完成”即可启动。开始菜单的“燕云桌宠使用说明”可以打开这份 README，也可在 Windows 设置的“应用”里卸载桌宠。
 
-也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.4.0.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
+也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.5.0.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
 
 首次启动会在主屏幕右下角显示原创灯笼。窗口透明并常驻顶层，空白处可以点到后方应用。
 
@@ -33,6 +33,12 @@
 安装目录里的 `examples\motion-reference` 是可直接导入的参考素材。选这个文件夹即可试用站姿呼吸、两种特殊待机、三种拖动、翻页和左右手按键。导入新版翻页素材需要至少 1 秒、8 帧不同的画面。已保存的短翻页素材会继续显示阅读姿态，重新导入合格的动图即可恢复翻页。 [动作规格与 GIF](角色生成指南.md#动作约束和参考样片)
 
 从安装目录的 `examples\pose-references` 中选一个子文件夹导入。`kneeling` 是跪坐翻书，`side-lying` 是侧卧翻书，两套都带有阅读循环、1.44 秒的翻页动图和指尖轻压键帽的工作素材。`chenyin` 和 `dufeng` 分别是「沉吟」和「独枫」待机，可以单独导入，也可以将其中的 `idle.gif` 用作自己角色的默认待机。 [四套姿态样片](examples/pose-references)
+
+## 切换角色或发给朋友
+
+- **切换角色**。打开「⋯ 菜单 → 切换角色」，直接选择已保存的角色或内置灯笼。也可以在「角色管理…」里查看当前角色，选中另一位后点「使用选中角色」。
+- **发给朋友**。在「角色管理…」里选中角色，点「导出选中角色…」，把生成的 `.ydpet` 文件发给对方。角色包只装角色名、运行所需的图片和动作配置。
+- **使用收到的角色**。在 0.5.0 或更新版本打开「角色管理… → 导入角色包…」，选择收到的 `.ydpet`。角色会加入本机角色库，可点「使用选中角色」立即使用，也可以稍后再换。
 
 ## 开发者构建
 

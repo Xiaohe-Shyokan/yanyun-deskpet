@@ -1,10 +1,12 @@
 from dataclasses import replace
 from datetime import date
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
+from zipfile import ZipFile
 
 from PIL import Image, ImageDraw
 
@@ -151,6 +153,69 @@ class CharacterImportTests(unittest.TestCase):
         self.assertEqual(self.library.entries(), [(identifier, "先前的角色")])
         self.assertEqual([path.name for path in self.library.root.iterdir()], [identifier])
         self.assertEqual(self.library.load(identifier)[0].display_name, "先前的角色")
+
+    def test_share_keeps_art_and_animation_timings_without_adding_duplicates(self):
+        turn = self.write_turn(range(10), [90, 170, *([100] * 8)])
+        prepared = prepare_character("送给朋友的桌宠", {"idle": self.still, "reading": self.still, "page_turn": turn})
+        identifier = self.library.publish(prepared)
+        (self.library.root / identifier / "session.json").write_text("local user preferences", encoding="utf-8")
+        package = self.root / "分享.ydpet"
+        self.library.export_package(identifier, package)
+        with ZipFile(package) as bundle:
+            self.assertCountEqual(bundle.namelist(), ["package.json", "pet.json", "sprite.png"])
+
+        recipient = CharacterLibrary(self.root / "朋友的角色库")
+        self.assertEqual(recipient.import_package(package), identifier)
+        self.assertEqual(recipient.import_package(package), identifier)
+        self.assertEqual(self.library.import_package(package), identifier)
+        self.assertEqual(recipient.entries(), [(identifier, "送给朋友的桌宠")])
+        manifest, atlas = recipient.load(identifier)
+        self.assertEqual(manifest.animations, prepared.animations)
+        original = prepared.preview_atlas()
+        for clip in manifest.animations.values():
+            for index in clip.frames:
+                self.assertEqual(atlas.crop(index).tobytes(), original.crop(index).tobytes())
+
+    def test_export_failure_preserves_previous_package_and_cleans_temporary_file(self):
+        identifier = self.library.publish(prepare_character("导出测试", {"idle": self.still}))
+        package = self.root / "分享.ydpet"
+        self.library.export_package(identifier, package)
+        contents = package.read_bytes()
+        with patch.object(Path, "replace", side_effect=PermissionError):
+            with self.assertRaisesRegex(CharacterImportError, "角色包导出失败"):
+                self.library.export_package(identifier, package)
+        self.assertEqual(package.read_bytes(), contents)
+        self.assertEqual(list(self.root.glob(".ydpet-*.tmp")), [])
+
+    def test_invalid_package_keeps_existing_library(self):
+        original = self.library.publish(prepare_character("已有角色", {"idle": self.still}))
+        package = self.root / "损坏.ydpet"
+        package.write_bytes(b"not a zip archive")
+        with self.assertRaisesRegex(CharacterImportError, "无法读取这个角色包"):
+            self.library.import_package(package)
+        self.library.export_package(original, package)
+        with ZipFile(package, "a") as bundle:
+            bundle.writestr("extra.txt", b"unexpected resource")
+        with self.assertRaisesRegex(CharacterImportError, "文件清单不正确"):
+            self.library.import_package(package)
+        self.assertEqual(self.library.entries(), [(original, "已有角色")])
+        self.assertEqual([path.name for path in self.library.root.iterdir()], [original])
+
+    def test_package_with_same_id_and_different_content_cannot_replace_role(self):
+        original = self.library.publish(prepare_character("保留原角色", {"idle": self.still}))
+        package = self.root / "同一角色.ydpet"
+        self.library.export_package(original, package)
+        with ZipFile(package) as bundle:
+            manifest = json.loads(bundle.read("pet.json"))
+            index, sprite = bundle.read("package.json"), bundle.read("sprite.png")
+        manifest["displayName"] = "不同的角色"
+        with ZipFile(package, "w") as bundle:
+            bundle.writestr("package.json", index)
+            bundle.writestr("pet.json", json.dumps(manifest))
+            bundle.writestr("sprite.png", sprite)
+        with self.assertRaisesRegex(CharacterImportError, "编号已被不同的角色素材使用"):
+            self.library.import_package(package)
+        self.assertEqual(self.library.entries(), [(original, "保留原角色")])
 
     def test_rejects_an_opaque_image_with_inconsistent_corner_colors(self):
         image = Image.new("RGB", (96, 96), "white")
