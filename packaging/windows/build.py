@@ -7,7 +7,7 @@ import sysconfig
 import tomllib
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 SETUP_DIR = Path(__file__).resolve().parent
 PROJECT_DIR = SETUP_DIR.parents[1]
@@ -19,7 +19,9 @@ APP_NAME = "YanyunDeskpet"
 def write_icon(icon_path: Path) -> None:
     sizes = [(size, size) for size in (16, 24, 32, 48, 64, 128, 256)]
     with Image.open(APP_ICON) as icon:
-        icon.convert("RGBA").save(icon_path, sizes=sizes)
+        side = max(icon.size)
+        square = ImageOps.pad(icon.convert("RGBA"), (side, side), color=(0, 0, 0, 0))
+        square.save(icon_path, sizes=sizes)
 
 
 def main() -> None:

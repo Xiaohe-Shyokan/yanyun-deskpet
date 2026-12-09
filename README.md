@@ -75,7 +75,7 @@ py -3.13 -m venv .venv
 
 安装包输出到 `dist/windows/`。构建脚本用 PyInstaller 打包运行组件，再由 Inno Setup 生成单个安装程序。简体中文安装界面采用 Inno Setup 6.7.4 提供的社区翻译。 [翻译来源](https://github.com/jrsoftware/issrc/blob/is-6_7_4/Files/Languages/Unofficial/ChineseSimplified.isl) · [许可](packaging/windows/InnoSetup-LICENSE.txt)
 
-也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.5.2.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
+也可以从 PowerShell 运行 `.\YanyunDeskpet-Setup-x64-0.5.3.exe '/DIR=D:\Apps\YanyunDeskpet'` 预填安装目录。 [Inno Setup 安装参数](https://jrsoftware.org/inno-setup/documentation/topic_setupcmdline.htm)
 
 从源码调试时可以在同一个虚拟环境直接启动。
 
